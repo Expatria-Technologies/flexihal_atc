@@ -15,8 +15,8 @@ If `TOOLTABLE_ENABLE` is not set to `2`, only the spindle interlock and drawbar 
 - Operator pause (M0) when a hand-loaded tool is required
 - Drawbar open/close control with spindle interlock
 - Automatic spindle and coolant stop at the start of every M6, with restore on completion
-- Drawbar button polling â€” hold to open, release to close â€” works in both `IDLE` and `TOOL_CHANGE` states
-- Pocket assignment tracking â€” tooltable always reflects physical carousel state
+- Drawbar button polling — hold to open, release to close — works in both `IDLE` and `TOOL_CHANGE` states
+- Pocket assignment tracking — tooltable always reflects physical carousel state
 
 ## Architecture
 
@@ -37,7 +37,7 @@ The tool change sequence is driven by grblHAL's built-in `tc.macro` mechanism. W
 
 ### Pocket Tracking
 
-The tooltable stores the physical state of the carousel â€” `P0` means the tool is not in the carousel (hand-loaded or in the spindle), `Pn` means the tool is physically in pocket `n`. The tooltable is updated immediately when tools are added with $TCADD or removed with $TCRM.
+The tooltable stores the physical state of the carousel — `P0` means the tool is not in the carousel (hand-loaded or in the spindle), `Pn` means the tool is physically in pocket `n`. The tooltable is updated immediately when tools are added with $TCADD or removed with $TCRM.
 
 ## Commands
 
@@ -60,7 +60,7 @@ These commands require `TOOLTABLE_ENABLE=2`.
 |---------|-------------|
 | `$TCADD [Tn] [;name]` | Deposit the current spindle tool (or specified tool) into the next free carousel pocket and register it in the tooltable. Runs `P391.macro` to physically move the tool. If the deposit motion fails to start, the pocket assignment is rolled back. Machine must be homed and IDLE. |
 | `$TCRETURN` | Return the current spindle tool to its carousel pocket using `last_fetched_pocket`. Requires the tool to have been fetched from the carousel since the last power cycle. Machine must be homed and IDLE. Spindle must be off. |
-| `$TCRM [Tn]` | Clear a carousel pocket assignment, moving the tool to P0. Administrative only â€” does not move the machine. The operator is responsible for physically removing the tool first. |
+| `$TCRM [Tn]` | Clear a carousel pocket assignment, moving the tool to P0. Administrative only — does not move the machine. The operator is responsible for physically removing the tool first. |
 
 ### Tool Measurement
 
@@ -89,29 +89,29 @@ The following macro files must be present on the filesystem when `TOOLTABLE_ENAB
 
 | File | Purpose |
 |------|---------|
-| `tc.macro` | Top-level tool change orchestrator. Reads `#4900`â€“`#4903` and calls appropriate subroutines. Must end with `M61 Q#4902` to update the current tool. |
+| `tc.macro` | Top-level tool change orchestrator. Reads `#4900`–`#4903` and calls appropriate subroutines. Must end with `M61 Q#4902` to update the current tool. |
 | `ts.macro` | Tool select notification. Runs on `Txx`. Prints the incoming tool number and whether it is in the carousel or hand-loaded. |
 | `P390.macro` | Fetch a tool from the carousel. Parameters: `#4900`=tool_id, `#4901`=pocket. |
 | `P391.macro` | Return a tool to the carousel. Parameters: `#4900`=tool_id, `#4901`=pocket. Also used by `$TCADD` and `$TCRETURN`. |
-| `P392.macro` | Hand fetch â€” M0 pause prompting operator to install a hand-loaded tool. |
-| `P393.macro` | Hand return â€” M0 pause prompting operator to remove a hand-loaded tool. |
+| `P392.macro` | Hand fetch — M0 pause prompting operator to install a hand-loaded tool. |
+| `P393.macro` | Hand return — M0 pause prompting operator to remove a hand-loaded tool. |
 | `P394.macro` | Measure tool length. Skips if tool already has a non-zero Z offset stored. Handles T0 gracefully. |
 
 ### tc.macro Flow
 
 ```
 tc.macro
-  â”œâ”€ outgoing tool exists (#4900 NE 0)
-  â”‚    â”œâ”€ outgoing in carousel (#4901 GE 1) â†’ G65 P391 (return)
-  â”‚    â””â”€ outgoing hand-loaded             â†’ G65 P393 (M0 pause, operator removes)
-  â”‚
-  â”œâ”€ incoming tool (#4902)
-  â”‚    â”œâ”€ T0                               â†’ skip fetch, spindle empty
-  â”‚    â”œâ”€ incoming in carousel (#4903 GE 1) â†’ G65 P390 (fetch)
-  â”‚    â””â”€ incoming hand-loaded             â†’ G65 P392 (M0 pause, operator installs)
-  â”‚                                           G65 P394 (measure)
-  â”‚
-  â””â”€ M61 Q#4902  â†’ updates current tool, triggers tooltable pocket update
+  +- outgoing tool exists (#4900 NE 0)
+  ¦    +- outgoing in carousel (#4901 GE 1) ? G65 P391 (return)
+  ¦    +- outgoing hand-loaded             ? G65 P393 (M0 pause, operator removes)
+  ¦
+  +- incoming tool (#4902)
+  ¦    +- T0                               ? skip fetch, spindle empty
+  ¦    +- incoming in carousel (#4903 GE 1) ? G65 P390 (fetch)
+  ¦    +- incoming hand-loaded             ? G65 P392 (M0 pause, operator installs)
+  ¦                                           G65 P394 (measure)
+  ¦
+  +- M61 Q#4902  ? updates current tool, triggers tooltable pocket update
 ```
 
 ### ts.macro
@@ -122,11 +122,11 @@ Runs on every `Txx` command. Prints the selected tool and its carousel status so
 
 Tool length offsets are stored as absolute gauge lengths via `G10 L11` using G59.3 as the fixture reference:
 
-- Offsets are persistent across power cycles â€” no re-probing unless the tool is physically replaced
-- No reference tool required â€” all tools are on the same absolute scale
+- Offsets are persistent across power cycles — no re-probing unless the tool is physically replaced
+- No reference tool required — all tools are on the same absolute scale
 - `G43` is activated automatically after each probe
 
-The toolsetter position must be configured in G59.3 (X, Y, Z). The probe sequence reads feed rates and probing distance from settings `$342`â€“`$345` via `PRM[]`.
+The toolsetter position must be configured in G59.3 (X, Y, Z). The probe sequence reads feed rates and probing distance from settings `$342`–`$345` via `PRM[]`.
 
 Measurement is skipped if the tool already has a non-zero Z offset. Use `$TCREMEASURE` to force re-measurement.
 
@@ -138,19 +138,19 @@ Tool change motion follows the **four-position model**. Each deposit or pickup m
 |-----------|-------------|
 | `#4920` | Position 1 (Safe) X |
 | `#4921` | Position 1 (Safe) Y |
-| `#4922` | Position 1 (Safe) Z â€” typically Z0 |
+| `#4922` | Position 1 (Safe) Z — typically Z0 |
 | `#4923` | Position 2 (Approach) X |
 | `#4924` | Position 2 (Approach) Y |
 | `#4925` | Position 2 (Approach) Z |
 | `#4926` | Position 3 (Engage) X |
 | `#4927` | Position 3 (Engage) Y |
-| `#4928` | Position 3 (Engage) Z â€” tool fully seated in pocket |
+| `#4928` | Position 3 (Engage) Z — tool fully seated in pocket |
 | `#4929` | Position 4 (Exit) X |
 | `#4930` | Position 4 (Exit) Y |
-| `#4931` | Position 4 (Exit) Z â€” spindle clear of pocket |
+| `#4931` | Position 4 (Exit) Z — spindle clear of pocket |
 | `#4932` | Feed rate for all carousel positioning moves (mm/min) |
 
-Pocket positioning (rotating the carousel to the correct pocket) is handled externally â€” either by a dedicated axis or a separate MCU. The pocket number is available as `#4901` (outgoing) and `#4903` (incoming) in `tc.macro`, and as `#4901` in `P390.macro` and `P391.macro`.
+Pocket positioning (rotating the carousel to the correct pocket) is handled externally — either by a dedicated axis or a separate MCU. The pocket number is available as `#4901` (outgoing) and `#4903` (incoming) in `tc.macro`, and as `#4901` in `P390.macro` and `P391.macro`.
 
 ## Tool Change Behaviour (M6)
 
@@ -158,16 +158,16 @@ At the start of every M6 the plugin automatically stops the spindle and coolant.
 
 M6 behaviour depends on the carousel status of both the outgoing and incoming tools:
 
-### Outgoing in carousel â†’ Incoming in carousel
+### Outgoing in carousel ? Incoming in carousel
 `P391.macro` returns the outgoing tool, `P390.macro` fetches the incoming tool. No operator involvement required.
 
-### Outgoing in carousel â†’ Incoming hand-loaded
+### Outgoing in carousel ? Incoming hand-loaded
 `P391.macro` returns the outgoing tool. `P392.macro` pauses (M0) for the operator to install the hand-loaded tool. `P394.macro` measures the new tool.
 
-### Outgoing hand-loaded â†’ Incoming in carousel
+### Outgoing hand-loaded ? Incoming in carousel
 `P393.macro` pauses (M0) for the operator to remove the hand-loaded tool. `P390.macro` fetches the incoming carousel tool.
 
-### Outgoing hand-loaded â†’ Incoming hand-loaded
+### Outgoing hand-loaded ? Incoming hand-loaded
 `P393.macro` pauses (M0) for the operator to remove the outgoing tool. `P392.macro` pauses (M0) for the operator to install the incoming tool. `P394.macro` measures the new tool.
 
 ### Tooltable Updates After M6
@@ -208,8 +208,8 @@ The tool table is stored at `/tooltable.tbl` in LinuxCNC format. The file is cre
 P<pocket> T<tool> [X<offset>] [Y<offset>] [Z<offset>] [D<diameter>] [; name]
 ```
 
-- `P1` and above â€” tool is physically in that carousel pocket
-- `P0` â€” tool is known (offsets preserved) but not currently in the carousel
+- `P1` and above — tool is physically in that carousel pocket
+- `P0` — tool is known (offsets preserved) but not currently in the carousel
 
 ## Safety
 
@@ -223,7 +223,7 @@ P<pocket> T<tool> [X<offset>] [Y<offset>] [Z<offset>] [D<diameter>] [; name]
 
 | Setting | Description |
 |---------|-------------|
-| `$953` | Drawbar delay (ms) â€” time between operating the drawbar and reading sensors |
+| `$953` | Drawbar delay (ms) — time between operating the drawbar and reading sensors |
 | `$954` | User input port |
 | `$955` | Tool present port |
 | `$956` | Drawbar status port |
@@ -231,8 +231,8 @@ P<pocket> T<tool> [X<offset>] [Y<offset>] [Z<offset>] [D<diameter>] [; name]
 | `$958` | Air seal port |
 | `$959` | Taper clear port |
 | `$960` | TLO clear port |
-| `$961` | ATC flags â€” enable/disable individual inputs and outputs |
-| `$962` | Number of carousel pockets â€” `$TCADD` will refuse to assign a pocket beyond this limit (`TOOLTABLE_ENABLE=2` only) |
+| `$961` | ATC flags — enable/disable individual inputs and outputs |
+| `$962` | Number of carousel pockets — `$TCADD` will refuse to assign a pocket beyond this limit (`TOOLTABLE_ENABLE=2` only) |
 
 ### ATC Flags (`$961`)
 
