@@ -611,8 +611,10 @@ static void deferred_set_tool (void)
 }
 
 
-static bool setTool (tool_data_t *tool_data)
+static bool setTool (tool_data_t *tool_data, bool persist)
 {
+    (void)persist; // the SD-card tool table is the persistent store: always written
+    
     if(!tool_data || tool_data->tool_id <= 0)
         return false;
 
@@ -1180,7 +1182,7 @@ static status_code_t clear_tool_offset (sys_state_t state, char *args)
 
     memset(&existing.tool.offset, 0, sizeof(existing.tool.offset));
 
-    if(!grbl.tool_table.set_tool(&existing.tool)) {
+    if(!grbl.tool_table.set_tool(&existing.tool, true)) {
         report_message("TTCLR: failed to write tool table", Message_Warning);
         return Status_FileReadError;
     }

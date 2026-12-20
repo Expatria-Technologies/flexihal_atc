@@ -517,7 +517,7 @@ static status_code_t carousel_remeasure (sys_state_t state, char *args)
     // Clear the stored offset to force re-measurement
     tool_data_t tool = *gc_state.tool;
     memset(&tool.offset, 0, sizeof(tool.offset));
-    grbl.tool_table.set_tool(&tool);
+    grbl.tool_table.set_tool(&tool, true);
 
     atci_set_keepout_enabled(false);
     on_macro_return = grbl.on_macro_return;
