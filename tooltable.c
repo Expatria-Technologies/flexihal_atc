@@ -442,20 +442,6 @@ static tool_table_entry_t *getTool (tool_id_t tool_id)
     static uint8_t next_slot = 0;
     int slot = -1;
 
-    // Check pending deferred write first — most up-to-date offset
-    if(pending_set_tool_valid && pending_set_tool.tool_id == tool_id) {
-        // Use slot 0 for pending tool — stable pointer
-        slot = 0;
-        cache_result[slot] = (tool_table_entry_t){0};
-        cache_entry[slot].tool    = pending_set_tool;
-        cache_entry[slot].pocket_id = 0;
-        cache_entry[slot].name[0] = '\0';
-        cache_result[slot].data   = &cache_entry[slot].tool;
-        cache_result[slot].pocket = 0;
-        cache_result[slot].name   = NULL;
-        return &cache_result[slot];
-    }
-
     // First check if this tool_id is already cached
     for(int i = 0; i < TOOL_CACHE_SIZE; i++) {
         if(cache_result[i].data && cache_result[i].data->tool_id == tool_id) {
@@ -464,20 +450,30 @@ static tool_table_entry_t *getTool (tool_id_t tool_id)
         }
     }
 
-    // Not found — evict next slot in round-robin order, but never evict
-    // the slot currently backing gc_state.tool
+    // Not found — evict next slot in round-robin order, but never evict the
+    // slot currently backing gc_state.tool: that would change the current tool
     if(slot == -1) {
         uint8_t attempts = 0;
         do {
             slot = next_slot;
             next_slot = (next_slot + 1) % TOOL_CACHE_SIZE;
             attempts++;
-        } while(attempts < TOOL_CACHE_SIZE && 
-                gc_state.tool && 
-                cache_entry[slot].tool.tool_id == gc_state.tool->tool_id);
+        } while(attempts < TOOL_CACHE_SIZE &&
+                (gc_state.tool == &cache_entry[slot].tool || gc_state.tool == &cache_unknown[slot]));
     }
 
     cache_result[slot] = (tool_table_entry_t){0};
+
+    // Check pending deferred write first — most up-to-date offset
+    if(pending_set_tool_valid && pending_set_tool.tool_id == tool_id) {
+        cache_entry[slot].tool      = pending_set_tool;
+        cache_entry[slot].pocket_id = 0;
+        cache_entry[slot].name[0]   = '\0';
+        cache_result[slot].data     = &cache_entry[slot].tool;
+        cache_result[slot].pocket   = 0;
+        cache_result[slot].name     = NULL;
+        return &cache_result[slot];
+    }
 
     if(file_find(tool_id, &cache_entry[slot])) {
         cache_result[slot].data   = &cache_entry[slot].tool;

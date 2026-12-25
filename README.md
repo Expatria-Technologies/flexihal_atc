@@ -215,6 +215,8 @@ P<pocket> T<tool> [X<offset>] [Y<offset>] [Z<offset>] [D<diameter>] [; name]
 
 ## Safety
 
+- The drawbar button is ignored until it has read as released once since power-up, so a button that is stuck, not wired or not enabled does not open the drawbar
+- The tool in the spindle is remembered over a restart: the plugin keeps `$485` (Keep tool number over reboot) on. If the tool was changed by hand while the power was off, or after `$RST`, tell the controller with `M61 Qn` (`M61 Q0` for an empty spindle) before the next `M6`
 - The ATCi keepout is off while `M6`, `$TCADD`, `$TCRETURN`, `$TCMEASURE` and `$TCREMEASURE` run their macros, and on again when they end, also after an error or a reset. If the spindle is then inside the zone, disable the keepout with `M960 P0` to jog out
 - Spindle and coolant are always stopped before any tool change motion
 - The spindle cannot be started while the drawbar is open or no tool is detected
