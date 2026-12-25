@@ -20,7 +20,6 @@
 ;
 ; Prerequisites:
 ;   - Machine homed
-;   - Spindle and coolant off
 ;
 ; Note: macros.c fires tc.macro on M61 as well as M6. The o10 guard detects
 ; this case (#4902 EQ #4900 means parameters were not updated by onToolSelect)
@@ -32,6 +31,11 @@
 o10 if [#4904 EQ 1]
   (print, ATC: tc.macro called for M61 -- skipping)
 o10 else
+
+; stop spindle and coolant: grblHAL runs this macro instead of the plugin's own
+; tool change, which would do it
+M5 M9
+G4P0
 
 ; disable atci
 M960 P0
