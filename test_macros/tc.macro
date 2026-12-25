@@ -52,6 +52,7 @@ G4P0
       o115 else                             ; return only
         #4906 = 0
       o115 endif
+      #4905 = 1                             ; T0 once it is returned: the fetch may fail
       G65 P391
     o110 else
       o116 if [#4903 LT 1 AND #4902 NE 0]  ; incoming also hand-loaded — combined swap
@@ -60,6 +61,9 @@ G4P0
         #4908 = 0
       o116 endif
       G65 P393
+      o117 if [#4903 GE 1]                  ; removed: T0, the fetch may fail
+        M61 Q0
+      o117 endif
     o110 endif
   o100 endif
 

@@ -195,6 +195,18 @@ status_code_t drawbar_open (sys_state_t state, char *args)
         if(atc.flags.air_seal_active)
             hal.port.digital_out(active_ports.air_seal, 0);
         atc_status.airseal_control = 0;
+
+        // Still closed: do not let it open later, when the air returns
+        if((atc_status.drawbar_status == 1) && (atc.flags.drawbar_status_active)) {
+            if(atc.flags.drawbar_control_active)
+                hal.port.digital_out(active_ports.drawbar_control, 0);
+            atc_status.drawbar_control = 0;
+
+            if(atc.flags.taper_clear_active)
+                hal.port.digital_out(active_ports.taper_clear, 0);
+            atc_status.taperclear_control = 0;
+        }
+
         grbl.enqueue_realtime_command(CMD_STOP);
 
         if((atc_status.drawbar_status == 1) && (atc.flags.drawbar_status_active))
@@ -707,6 +719,7 @@ static void atc_poll (void *data)
     static uint8_t latch    = 0;
     static int zero_count   = 0;
     static int one_count    = 0;
+    static bool released    = false; // seen since startup or since it was enabled
 
 #if TOOLTABLE_ENABLE == 2
     keepout_restore();
@@ -717,7 +730,15 @@ static void atc_poll (void *data)
     prev_val = val;
     val = atc_status.userinput_status;
 
-    if(val == 0) {
+    // No button, or it has read as pressed ever since: never open the drawbar for it
+    if(!atc.flags.user_input_active)
+        released = false;
+    else if(!released)
+        released = prev_val == 1 && val == 1;
+
+    if(!released)
+        zero_count = one_count = 0;
+    else if(val == 0) {
         zero_count++;
         one_count = 0;
     } else {
@@ -725,7 +746,9 @@ static void atc_poll (void *data)
         zero_count = 0;
     }
 
-    if((prev_val == 0) && (val == 0) && (latch == 0)) {
+    if(!released) {
+        // Nothing to do
+    } else if((prev_val == 0) && (val == 0) && (latch == 0)) {
         if(zero_count >= DEBOUNCE_THRESHOLD) {
             latch = 1;
             drawbar_open(state_get(), NULL);
@@ -926,11 +949,15 @@ static void warning_no_port (void *data)
 
 #if TOOLTABLE_ENABLE == 2
 
-// Without this option ($675 bit 0) M6 T0 leaves the tool in the spindle but
-// sets T0: the next M6 would then drive that tool into the carousel.
+// Settings needed to know which tool is in the spindle. If it is not known, the
+// next M6 drives that tool into the carousel.
+//
+// $675 bit 0: without it M6 T0 leaves the tool in the spindle but sets T0.
+// $485: without it the tool is T0 after a restart.
 static void onSettingsChanged (settings_t *settings, settings_changed_flags_t changed)
 {
     settings->macro_atc_flags.execute_m6t0 = On;
+    settings->flags.tool_persistent = On;
 
     if(on_settings_changed)
         on_settings_changed(settings, changed);
