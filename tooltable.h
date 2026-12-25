@@ -21,7 +21,17 @@
 
 #pragma once
 
+#include "grbl/grbl.h"
 #include "grbl/gcode.h"
+
+// Flag for $ commands that can be sent both with and without an argument.
+// Since build 20261204 the core only accepts them without one if noargs is set,
+// before that build it refused the argument if it was.
+#if GRBL_BUILD >= 20261204
+#define OPTIONAL_ARGS On
+#else
+#define OPTIONAL_ARGS Off
+#endif
 
 // Result codes for carousel operations
 typedef enum {
@@ -35,6 +45,9 @@ typedef enum {
 } carousel_op_result_t;
 
 void tooltable_set_max_pockets (uint16_t n);
+
+// Return the carousel pocket assigned to a tool, or -1 if it has none.
+pocket_id_t tooltable_get_pocket (tool_id_t tool_id);
 
 // Return the name/comment string for a tool from the RAM index.
 // Returns NULL if the tool is not indexed or has no name.

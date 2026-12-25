@@ -108,6 +108,9 @@ static spindle_set_state_ptr on_spindle_set_state = NULL;
 static driver_reset_ptr driver_reset = NULL;
 static on_report_options_ptr on_report_options;
 static on_macro_return_ptr on_macro_return = NULL;
+#if TOOLTABLE_ENABLE == 2
+static on_settings_changed_ptr on_settings_changed;
+#endif
 
 static bool is_away = false;
 
@@ -280,6 +283,22 @@ static void macro_exit (void)
         grbl.on_macro_return();
 }
 
+// Run P391 to deposit the spindle tool into a pocket.
+
+static bool carousel_deposit (tool_id_t tool_id, pocket_id_t pocket)
+{
+    ngc_param_set(4900, (float)tool_id);
+    ngc_param_set(4901, (float)pocket);
+    ngc_param_set(4905, 1.0f);  // signal P391 to fire M61Q0
+    ngc_param_set(4906, 0.0f);   // open, rotate, close (standalone deposit)
+
+    atci_set_keepout_enabled(false);
+    on_macro_return = grbl.on_macro_return;
+    grbl.on_macro_return = macro_exit;
+
+    return grbl.enqueue_gcode("G65P391");
+}
+
 // $TCADD [Tn] [;name]  — Deposit the current spindle tool into the next free
 // carousel pocket and register it in the tooltable.
 //
@@ -374,16 +393,7 @@ static status_code_t carousel_add (sys_state_t state, char *args)
     }
 
     // ── Deposit tool into assigned pocket via TCRETURN macro ─────────────────
-    ngc_param_set(4900, (float)tool_id);
-    ngc_param_set(4901, (float)assigned_pocket);
-    ngc_param_set(4905, 1.0f);  // signal P391 to fire M61Q0
-    ngc_param_set(4906, 0.0f);   // open, rotate, close (standalone deposit)
-
-    atci_set_keepout_enabled(false);
-    on_macro_return = grbl.on_macro_return;
-    grbl.on_macro_return = macro_exit;
-    
-    if(!grbl.enqueue_gcode("G65P391")) {
+    if(!carousel_deposit((tool_id_t)tool_id, assigned_pocket)) {
         tooltable_carousel_remove((tool_id_t)tool_id);
         report_message("TCADD: failed to enqueue deposit motion -- pocket assignment rolled back", Message_Warning);
         return Status_EStop;
@@ -393,10 +403,52 @@ static status_code_t carousel_add (sys_state_t state, char *args)
 }
 
 // $TCRETURN  — Return the current spindle tool to its carousel pocket.
+//
+// Tools keep their pocket assignment while in the spindle. A tool without one
+// is added to the next free pocket, like $TCADD does.
 
 static status_code_t carousel_return (sys_state_t state, char *args)
 {
-    return carousel_add(state, NULL);
+    if(state_get() != STATE_IDLE) {
+        report_message("TCRETURN: machine must be IDLE", Message_Warning);
+        return Status_InvalidStatement;
+    }
+
+    if((sys.homed.mask & (X_AXIS_BIT|Y_AXIS_BIT|Z_AXIS_BIT)) != (X_AXIS_BIT|Y_AXIS_BIT|Z_AXIS_BIT)) {
+        report_message("TCRETURN: machine must be homed", Message_Warning);
+        return Status_HomingRequired;
+    }
+
+    tool_id_t tool_id = gc_state.tool->tool_id;
+    if(tool_id == 0) {
+        report_message("TCRETURN: no tool in spindle", Message_Warning);
+        return Status_GcodeValueOutOfRange;
+    }
+
+    pocket_id_t pocket = tooltable_get_pocket(tool_id);
+    if(pocket < 1)
+        return carousel_add(state, NULL);
+
+    if(atc.flags.tool_present_active) {
+        read_atc_ports();
+        if(!atc_status.toolpresent_status) {
+            report_message("TCRETURN: no tool detected in spindle", Message_Warning);
+            return Status_GcodeValueOutOfRange;
+        }
+    }
+
+    spindle_ptrs_t *spindle = spindle_get(0);
+    if(spindle && spindle->get_state && spindle->get_state(spindle).on) {
+        report_message("TCRETURN: spindle must be off", Message_Warning);
+        return Status_GcodeValueOutOfRange;
+    }
+
+    if(!carousel_deposit(tool_id, pocket)) {
+        report_message("TCRETURN: failed to enqueue deposit motion", Message_Warning);
+        return Status_EStop;
+    }
+
+    return Status_OK;
 }
 
 // $TCRM [Tn]  — Clear a carousel pocket assignment, moving the tool to P0.
@@ -541,9 +593,9 @@ const sys_command_t atc_command_list[] = {
     { "DRBO",         drawbar_open,        { .noargs = On  }, { .str = "Open the drawbar" } },
     { "DRBC",         drawbar_close,       { .noargs = On  }, { .str = "Close the drawbar" } },
 #if TOOLTABLE_ENABLE == 2
-    { "TCADD",        carousel_add,        { .noargs = Off }, { .str = "Deposit current spindle tool into next free carousel pocket: $TCADD [Tn] [;name]" } },
+    { "TCADD",        carousel_add,        { .noargs = OPTIONAL_ARGS }, { .str = "Deposit current spindle tool into next free carousel pocket: $TCADD [Tn] [;name]" } },
     { "TCRETURN",     carousel_return,     { .noargs = On  }, { .str = "Return current spindle tool to its carousel pocket" } },
-    { "TCRM",         carousel_remove,     { .noargs = Off }, { .str = "Clear tool's carousel pocket assignment (admin only, no motion): $TCRM [Tn]" } },
+    { "TCRM",         carousel_remove,     { .noargs = OPTIONAL_ARGS }, { .str = "Clear tool's carousel pocket assignment (admin only, no motion): $TCRM [Tn]" } },
     { "TCMEASURE",    carousel_measure,    { .noargs = On  }, { .str = "Measure current tool length (skips if already measured)" } },
     { "TCREMEASURE",  carousel_remeasure,  { .noargs = On  }, { .str = "Clear stored offset and re-measure current tool length" } },
 #endif
@@ -786,6 +838,20 @@ static void warning_no_port (void *data)
     report_message("ATC plugin: configured port number is not available", Message_Warning);
 }
 
+#if TOOLTABLE_ENABLE == 2
+
+// Without this option ($675 bit 0) M6 T0 leaves the tool in the spindle but
+// sets T0: the next M6 would then drive that tool into the carousel.
+static void onSettingsChanged (settings_t *settings, settings_changed_flags_t changed)
+{
+    settings->macro_atc_flags.execute_m6t0 = On;
+
+    if(on_settings_changed)
+        on_settings_changed(settings, changed);
+}
+
+#endif
+
 static void atc_settings_restore (void)
 {
     memset(&atc, 0, sizeof(atc_settings_t));
@@ -911,6 +977,11 @@ void atc_init (void)
 
     on_report_options = grbl.on_report_options;
     grbl.on_report_options = report_options;
+
+#if TOOLTABLE_ENABLE == 2
+    on_settings_changed = grbl.on_settings_changed;
+    grbl.on_settings_changed = onSettingsChanged;
+#endif
 
     on_spindle_select = grbl.on_spindle_select;
     grbl.on_spindle_select = onSpindleSelect;
