@@ -30,7 +30,10 @@ o10 if [#4904 EQ 1]
 o10 else
 
 ; stop spindle and coolant: grblHAL runs this macro instead of the plugin's own
-; tool change, which would do it
+; tool change, which would do it. The coolant is turned on again at the end, the
+; spindle is not: the program needs its own M3 after M6 (as in LinuxCNC)
+#4909 = #<_mist>
+#4910 = #<_flood>
 M5 M9
 G4P0
 
@@ -98,6 +101,14 @@ G53 G0 X#5181                               ; G30 X only — Y unchanged
 ; enable atci
 M960 P1
 G4P0
+
+; restore coolant, not with an empty spindle
+  o130 if [#4902 NE 0 AND #4909 EQ 1]
+    M7
+  o130 endif
+  o140 if [#4902 NE 0 AND #4910 EQ 1]
+    M8
+  o140 endif
 
   (print, ATC: tool change complete -- T[#4902] active)
 

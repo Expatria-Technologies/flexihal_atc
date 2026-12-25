@@ -14,7 +14,7 @@ If `TOOLTABLE_ENABLE` is not set to `2`, only the spindle interlock and drawbar 
 - Manual tool swap support with automatic return of outgoing carousel tools
 - Operator pause (M0) when a hand-loaded tool is required
 - Drawbar open/close control with spindle interlock
-- Automatic spindle and coolant stop at the start of every M6
+- Automatic spindle and coolant stop at the start of every M6, with coolant restore on completion
 - Drawbar button polling — hold to open, release to close — works in both `IDLE` and `TOOL_CHANGE` states
 - Pocket assignment tracking — tooltable always reflects physical carousel state
 
@@ -154,7 +154,7 @@ Pocket positioning (rotating the carousel to the correct pocket) is handled exte
 
 ## Tool Change Behaviour (M6)
 
-`tc.macro` stops the spindle and coolant at the start of every M6. They stay off after the change: the program has to start them again.
+`tc.macro` stops the spindle and coolant at the start of every M6. When the change is complete it turns the coolant (`M7`, `M8`) on again if it was on, except after `M6 T0`. The spindle stays off: the program has to start it again with `M3` or `M4`. After a change that fails or is reset, both stay off.
 
 `M6 T0` puts the tool in the spindle away and leaves the spindle empty. grblHAL only runs `tc.macro` for it if bit 0 of `$675` (Execute M6T0) is set, so the plugin sets it at every startup.
 
