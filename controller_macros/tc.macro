@@ -10,6 +10,8 @@
 ;   #4905 = 1 to fire M61Q0 at end of P391 (called from $TCADD/$TCRETURN)
 ;   #4906 = carousel open/close mode for P390/P391
 ;   #4908 = 1 if P393 should skip M0 (combined hand→hand swap, P392 handles single pause)
+;   #4909 = mist coolant was on before the change
+;   #4910 = flood coolant was on before the change
 ;
 ; Subroutines:
 ;   /P390.macro  — fetch carousel tool    (#4900=tool_id, #4901=pocket)
@@ -33,7 +35,10 @@ o10 if [#4904 EQ 1]
 o10 else
 
 ; stop spindle and coolant: grblHAL runs this macro instead of the plugin's own
-; tool change, which would do it
+; tool change, which would do it. The coolant is turned on again at the end, the
+; spindle is not: the program needs its own M3 after M6 (as in LinuxCNC)
+#4909 = #<_mist>
+#4910 = #<_flood>
 M5 M9
 G4P0
 
@@ -101,6 +106,14 @@ G53 G0 X#5181                               ; G30 X only — Y unchanged
 ; enable atci
 M960 P1
 G4P0
+
+; restore coolant, not with an empty spindle
+  o130 if [#4902 NE 0 AND #4909 EQ 1]
+    M7
+  o130 endif
+  o140 if [#4902 NE 0 AND #4910 EQ 1]
+    M8
+  o140 endif
 
   (print, ATC: tool change complete -- T[#4902] active)
 
