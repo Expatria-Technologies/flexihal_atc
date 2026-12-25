@@ -14,7 +14,7 @@ If `TOOLTABLE_ENABLE` is not set to `2`, only the spindle interlock and drawbar 
 - Manual tool swap support with automatic return of outgoing carousel tools
 - Operator pause (M0) when a hand-loaded tool is required
 - Drawbar open/close control with spindle interlock
-- Automatic spindle and coolant stop at the start of every M6, with restore on completion
+- Automatic spindle and coolant stop at the start of every M6
 - Drawbar button polling — hold to open, release to close — works in both `IDLE` and `TOOL_CHANGE` states
 - Pocket assignment tracking — tooltable always reflects physical carousel state
 
@@ -59,7 +59,7 @@ These commands require `TOOLTABLE_ENABLE=2`.
 | Command | Description |
 |---------|-------------|
 | `$TCADD [Tn] [;name]` | Deposit the current spindle tool (or specified tool) into the next free carousel pocket and register it in the tooltable. Runs `P391.macro` to physically move the tool. If the deposit motion fails to start, the pocket assignment is rolled back. Machine must be homed and IDLE. |
-| `$TCRETURN` | Return the current spindle tool to its carousel pocket using `last_fetched_pocket`. Requires the tool to have been fetched from the carousel since the last power cycle. Machine must be homed and IDLE. Spindle must be off. |
+| `$TCRETURN` | Return the current spindle tool to its carousel pocket as assigned in the tooltable. A tool without a pocket goes into the next free one, like `$TCADD`. Runs `P391.macro`. Machine must be homed and IDLE. Spindle must be off. |
 | `$TCRM [Tn]` | Clear a carousel pocket assignment, moving the tool to P0. Administrative only — does not move the machine. The operator is responsible for physically removing the tool first. |
 
 ### Tool Measurement
@@ -154,7 +154,9 @@ Pocket positioning (rotating the carousel to the correct pocket) is handled exte
 
 ## Tool Change Behaviour (M6)
 
-At the start of every M6 the plugin automatically stops the spindle and coolant. Both are restored to their pre-M6 state when `M61` fires at the end of `tc.macro`.
+`tc.macro` stops the spindle and coolant at the start of every M6. They stay off after the change: the program has to start them again.
+
+`M6 T0` puts the tool in the spindle away and leaves the spindle empty. grblHAL only runs `tc.macro` for it if bit 0 of `$675` (Execute M6T0) is set, so the plugin sets it at every startup.
 
 M6 behaviour depends on the carousel status of both the outgoing and incoming tools:
 
@@ -213,6 +215,7 @@ P<pocket> T<tool> [X<offset>] [Y<offset>] [Z<offset>] [D<diameter>] [; name]
 
 ## Safety
 
+- The ATCi keepout is off while `M6`, `$TCADD`, `$TCRETURN`, `$TCMEASURE` and `$TCREMEASURE` run their macros, and on again when they end, also after an error or a reset. If the spindle is then inside the zone, disable the keepout with `M960 P0` to jog out
 - Spindle and coolant are always stopped before any tool change motion
 - The spindle cannot be started while the drawbar is open or no tool is detected
 - `$TCADD` checks for a tool-present sensor (if configured) before registering

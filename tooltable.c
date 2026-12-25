@@ -683,6 +683,14 @@ const char *tooltable_get_name (tool_id_t tool_id)
     return entry.name;
 }
 
+// Return the carousel pocket assigned to a tool, or -1 if it has none.
+pocket_id_t tooltable_get_pocket (tool_id_t tool_id)
+{
+    tool_pocket_t entry;
+
+    return file_find(tool_id, &entry) && entry.pocket_id >= 1 ? entry.pocket_id : -1;
+}
+
 // Register a tool in the tooltable at P0 (not in the carousel).
 // If the tool already exists its name is updated if name is non-NULL and non-empty.
 // Returns CarouselOp_ToolAlreadyInPocket if the tool already has a pocket assigned —
@@ -882,7 +890,7 @@ static void onToolSelect (tool_data_t *tool, bool next)
             outgoing_pocket = outgoing.pocket_id;
  
         // Look up incoming pocket directly from file
-        tool_pocket_t incoming;
+        tool_pocket_t incoming = {0};   // T0 and new tools are not in the file
         pocket_id_t incoming_pocket = -1;
         if(file_find(tool->tool_id, &incoming) && incoming.pocket_id >= 1)
             incoming_pocket = incoming.pocket_id;
@@ -1200,11 +1208,11 @@ static status_code_t clear_tool_offset (sys_state_t state, char *args)
 void tooltable_init (void)
 {
     static const sys_command_t tt_command_list[] = {
-        { "TTLOAD",  load_tools,        {}, { .str = "(re)load tool table from SD card" } },
-        { "TTLIST",  list_tools,        {}, { .str = "List all tools in the tool table" } },
+        { "TTLOAD",  load_tools,        { .noargs = OPTIONAL_ARGS }, { .str = "(re)load tool table from SD card" } },
+        { "TTLIST",  list_tools,        { .noargs = OPTIONAL_ARGS }, { .str = "List all tools in the tool table" } },
         { "TTREG",   register_tool,     {}, { .str = "Register a tool at P0 in the tooltable: $TTREG=Tn[,name]" } },
         { "TTDEL",   delete_tool,       {}, { .str = "Delete a P0 tool entry from the tooltable: $TTDEL=Tn" } },
-        { "TTCLR",   clear_tool_offset, {}, { .str = "Clear length offset for a tool: $TTCLR [Tn]" } }
+        { "TTCLR",   clear_tool_offset, { .noargs = OPTIONAL_ARGS }, { .str = "Clear length offset for a tool: $TTCLR [Tn]" } }
     };
 
     static sys_commands_t tt_commands = {
