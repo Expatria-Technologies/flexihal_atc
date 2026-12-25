@@ -41,7 +41,7 @@ The tooltable stores the physical state of the carousel — `P0` means the tool is
 
 ## Commands
 
-All commands can be used from the terminal or embedded in gcode programs.
+All commands can be used from the terminal or embedded in gcode programs. A value always follows an equals sign, e.g. `$TCRM=T5`; the parts in square brackets are optional. Do not put a comment on the same line as a command.
 
 ### Drawbar Control
 
@@ -58,9 +58,9 @@ These commands require `TOOLTABLE_ENABLE=2`.
 
 | Command | Description |
 |---------|-------------|
-| `$TCADD [Tn] [;name]` | Deposit the current spindle tool (or specified tool) into the next free carousel pocket and register it in the tooltable. Runs `P391.macro` to physically move the tool. If the deposit motion fails to start, the pocket assignment is rolled back. Machine must be homed and IDLE. |
+| `$TCADD[=Tn[;name]]` | Deposit the current spindle tool (or specified tool) into the next free carousel pocket and register it in the tooltable. Runs `P391.macro` to physically move the tool. If the deposit motion fails to start, the pocket assignment is rolled back. Machine must be homed and IDLE. |
 | `$TCRETURN` | Return the current spindle tool to its carousel pocket as assigned in the tooltable. A tool without a pocket goes into the next free one, like `$TCADD`. Runs `P391.macro`. Machine must be homed and IDLE. Spindle must be off. |
-| `$TCRM [Tn]` | Clear a carousel pocket assignment, moving the tool to P0. Administrative only — does not move the machine. The operator is responsible for physically removing the tool first. |
+| `$TCRM[=Tn]` | Clear a carousel pocket assignment, moving the tool to P0. Administrative only — does not move the machine. The operator is responsible for physically removing the tool first. |
 
 ### Tool Measurement
 
@@ -79,9 +79,9 @@ These commands require `TOOLTABLE_ENABLE=2`.
 |---------|-------------|
 | `$TTLOAD` | Reload the tool table from disk. |
 | `$TTLIST` | Print all entries in the tool table to the console. |
-| `$TTINDEX` | Print the in-RAM pocket index to the console. Shows each tool's assigned pocket as currently held in memory. Useful for debugging carousel registration. |
-| `$TTREG Tn [;name]` | Register a tool in the tooltable at P0, or update its name if already registered. |
-| `$TTDEL Tn` | Delete a P0 tool entry from the tooltable entirely. Use `$TCRM` first if the tool is in a pocket. |
+| `$TTREG=Tn[,name]` | Register a tool in the tooltable at P0, or update its name if already registered. |
+| `$TTDEL=Tn` | Delete a P0 tool entry from the tooltable entirely. Use `$TCRM` first if the tool is in a pocket. |
+| `$TTCLR[=Tn]` | Clear the stored length offset of the current spindle tool (or specified tool). |
 
 ## NGC Macro Files
 
@@ -191,15 +191,19 @@ T5 M6       ; operator installs T5 manually, machine measures it
 
 2. Deposit into the carousel:
 ```gcode
-$TCADD      ; deposits current spindle tool into next free pocket
-$TCADD ;12mm EM   ; as above, with a name
+$TCADD
+```
+
+This deposits the current spindle tool into the next free pocket. To store a name with it, give the tool number too:
+```gcode
+$TCADD=T5;12mm EM
 ```
 
 After `$TCADD` the spindle is empty. `$TCADD` performs the physical deposit via `P391.macro` and writes the pocket assignment to the tooltable. If the deposit motion fails to start, the pocket assignment is rolled back automatically.
 
 To register a hand-loaded tool without assigning a pocket (offsets preserved, not in carousel):
 ```gcode
-$TTREG T7 ;6mm ballnose
+$TTREG=T7,6mm ballnose
 ```
 
 ## Tool Table
