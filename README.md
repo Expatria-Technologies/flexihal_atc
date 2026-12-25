@@ -215,6 +215,7 @@ P<pocket> T<tool> [X<offset>] [Y<offset>] [Z<offset>] [D<diameter>] [; name]
 
 ## Safety
 
+- The ATCi keepout is off while `M6`, `$TCADD`, `$TCRETURN`, `$TCMEASURE` and `$TCREMEASURE` run their macros, and on again when they end, also after an error or a reset. If the spindle is then inside the zone, disable the keepout with `M960 P0` to jog out
 - Spindle and coolant are always stopped before any tool change motion
 - The spindle cannot be started while the drawbar is open or no tool is detected
 - `$TCADD` checks for a tool-present sensor (if configured) before registering

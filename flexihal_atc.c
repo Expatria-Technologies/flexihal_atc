@@ -271,16 +271,110 @@ status_code_t drawbar_close (sys_state_t state, char *args)
 
 #if TOOLTABLE_ENABLE == 2
 
-static void macro_exit (void)
-{
-    
-    atci_set_keepout_enabled(true);
-    
-    grbl.on_macro_return = on_macro_return;  // restore original hook
-    on_macro_return = NULL;                   // clear our saved pointer
+// The ATCi keepout is off while one of these commands runs its macro.
+//
+// It is turned on again as soon as the macro returns. A macro that fails or is
+// reset does not return: atc_poll() catches those. It does so for M6 as well,
+// where tc.macro switches the keepout itself but may not get to its end.
 
-    if(grbl.on_macro_return)                  // call original if it existed
-        grbl.on_macro_return();
+typedef enum {
+    Keepout_Unchanged = 0,
+    Keepout_MacroQueued,
+    Keepout_MacroRunning
+} keepout_state_t;
+
+static struct {
+    keepout_state_t state;
+    macro_id_t macro_id;
+    vfs_file_t *caller; // file the macro was started from, NULL if none
+} keepout = {0};
+
+static on_macro_execute_ptr on_macro_execute = NULL;
+static on_tool_selected_ptr on_tool_selected = NULL;
+
+static void keepout_restore (void)
+{
+    if(keepout.state == Keepout_MacroRunning && (hal.stream.file == NULL || hal.stream.file == keepout.caller)) {
+        keepout.state = Keepout_Unchanged;
+        atci_set_keepout_enabled(true);
+    }
+}
+
+static void onMacroReturn (void)
+{
+    // Also called for the macros called by ours, does nothing for them
+    if(on_macro_return)
+        on_macro_return();
+
+    keepout_restore();
+}
+
+static status_code_t onMacroExecute (macro_id_t macro_id, line_number_t line_number, parameter_words_t args, uint32_t repeats)
+{
+    if(macro_id != keepout.macro_id)
+        return on_macro_execute(macro_id, line_number, args, repeats);
+
+    grbl.on_macro_execute = on_macro_execute;
+    keepout.caller = hal.stream.file;
+    keepout.state = Keepout_MacroRunning;
+
+    status_code_t status = grbl.on_macro_execute(macro_id, line_number, args, repeats);
+
+    // Only now, the first macro started saves and later restores the handler
+    if(status == Status_Handled) {
+        on_macro_return = grbl.on_macro_return;
+        grbl.on_macro_return = onMacroReturn;
+    }
+
+    return status;
+}
+
+// The queued macro will not run.
+static void keepout_reset (void)
+{
+    if(keepout.state == Keepout_MacroQueued) {
+        grbl.on_macro_execute = on_macro_execute;
+        keepout.state = Keepout_MacroRunning;
+    }
+}
+
+// Called by M6 right before tc.macro is started, and by M61.
+static void onToolSelected (tool_data_t *tool)
+{
+    if(on_tool_selected)
+        on_tool_selected(tool);
+
+    // M61 has already set the tool, and tc.macro itself uses it
+    if(tool->tool_id != gc_state.tool->tool_id) {
+        keepout_reset();
+        keepout.caller = hal.stream.file;
+        keepout.state = Keepout_MacroRunning;
+    }
+}
+
+// Run a macro with the keepout off.
+
+static bool carousel_run_macro (macro_id_t macro_id)
+{
+    char gcode[12];
+
+    keepout_restore(); // if a macro just ended
+
+    if(keepout.state != Keepout_Unchanged || grbl.on_macro_execute == NULL)
+        return false;
+
+    sprintf(gcode, "G65P%u", (unsigned)macro_id);
+    if(!grbl.enqueue_gcode(gcode))
+        return false;
+
+    keepout.macro_id = macro_id;
+    keepout.state = Keepout_MacroQueued;
+    on_macro_execute = grbl.on_macro_execute;
+    grbl.on_macro_execute = onMacroExecute;
+
+    atci_set_keepout_enabled(false);
+
+    return true;
 }
 
 // Run P391 to deposit the spindle tool into a pocket.
@@ -292,11 +386,7 @@ static bool carousel_deposit (tool_id_t tool_id, pocket_id_t pocket)
     ngc_param_set(4905, 1.0f);  // signal P391 to fire M61Q0
     ngc_param_set(4906, 0.0f);   // open, rotate, close (standalone deposit)
 
-    atci_set_keepout_enabled(false);
-    on_macro_return = grbl.on_macro_return;
-    grbl.on_macro_return = macro_exit;
-
-    return grbl.enqueue_gcode("G65P391");
+    return carousel_run_macro(ATC_MACRO_ID_TCRETURN);
 }
 
 // $TCADD [Tn] [;name]  — Deposit the current spindle tool into the next free
@@ -535,11 +625,7 @@ static status_code_t carousel_measure (sys_state_t state, char *args)
         return Status_GcodeValueOutOfRange;
     }
 
-    atci_set_keepout_enabled(false);
-    on_macro_return = grbl.on_macro_return;
-    grbl.on_macro_return = macro_exit;
-
-    if(!grbl.enqueue_gcode("G65P394")) {
+    if(!carousel_run_macro(ATC_MACRO_ID_MEASURE)) {
         report_message("TCMEASURE: failed to enqueue measure macro", Message_Warning);
         return Status_EStop;
     }
@@ -571,11 +657,7 @@ static status_code_t carousel_remeasure (sys_state_t state, char *args)
     memset(&tool.offset, 0, sizeof(tool.offset));
     grbl.tool_table.set_tool(&tool, true);
 
-    atci_set_keepout_enabled(false);
-    on_macro_return = grbl.on_macro_return;
-    grbl.on_macro_return = macro_exit;
-
-    if(!grbl.enqueue_gcode("G65P394")) {
+    if(!carousel_run_macro(ATC_MACRO_ID_MEASURE)) {
         report_message("TCREMEASURE: failed to enqueue measure macro", Message_Warning);
         return Status_EStop;
     }
@@ -625,6 +707,10 @@ static void atc_poll (void *data)
     static uint8_t latch    = 0;
     static int zero_count   = 0;
     static int one_count    = 0;
+
+#if TOOLTABLE_ENABLE == 2
+    keepout_restore();
+#endif
 
     read_atc_ports();
 
@@ -951,6 +1037,10 @@ static void report_options (bool newopt)
 static void atc_reset (void)
 {
     driver_reset();
+
+#if TOOLTABLE_ENABLE == 2
+    keepout_reset();
+#endif
 }
 
 void atc_init (void)
@@ -981,6 +1071,9 @@ void atc_init (void)
 #if TOOLTABLE_ENABLE == 2
     on_settings_changed = grbl.on_settings_changed;
     grbl.on_settings_changed = onSettingsChanged;
+
+    on_tool_selected = grbl.on_tool_selected;
+    grbl.on_tool_selected = onToolSelected;
 #endif
 
     on_spindle_select = grbl.on_spindle_select;
