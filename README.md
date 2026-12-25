@@ -33,7 +33,7 @@ The tool change sequence is driven by grblHAL's built-in `tc.macro` mechanism. W
 | `#4902` | Incoming tool ID (0 = T0) |
 | `#4903` | Incoming tool carousel pocket (-1 if hand-loaded) |
 
-`tc.macro` reads these parameters and calls the appropriate subroutine macros. At the end of `tc.macro`, `M61 Q#4902` updates the current tool in grblHAL, which triggers `onToolChanged` in `tooltable.c` to update pocket assignments in the tooltable file.
+`tc.macro` reads these parameters and calls the appropriate subroutine macros. `tc.macro` sets T0 when the outgoing tool is put away. At its end, `M61 Q#4902` updates the current tool in grblHAL, which triggers `onToolChanged` in `tooltable.c` to update pocket assignments in the tooltable file.
 
 ### Pocket Tracking
 
@@ -216,7 +216,10 @@ P<pocket> T<tool> [X<offset>] [Y<offset>] [Z<offset>] [D<diameter>] [; name]
 ## Safety
 
 - The drawbar button is ignored until it has read as released once since power-up, so a button that is stuck, not wired or not enabled does not open the drawbar
-- The tool in the spindle is remembered over a restart: the plugin keeps `$485` (Keep tool number over reboot) on. If the tool was changed by hand while the power was off, or after `$RST`, tell the controller with `M61 Qn` (`M61 Q0` for an empty spindle) before the next `M6`
+- The tool in the spindle is remembered over a restart: the plugin keeps `$485` (Keep tool number over reboot) on. If the tool was changed by hand while the power was off, or after `$RST`, tell the controller with `M61 Qn` (`M61 Q0` for an empty spindle) before the next `M6`. Then send `G43 H#5400` to use its length offset
+- The length offset is not active after a restart, although the tool is remembered, and `Tn M6` for the tool that is already loaded does nothing. `P200.macro` activates it, so run that as startup line (`$N0=G65P200`)
+- `tc.macro` sets the current tool to T0 as soon as the old one is put away, so a failed fetch does not leave the old number behind. If a change stops halfway, check which tool is in the spindle and correct it with `M61 Qn` before the next `M6`
+- If the drawbar status sensor still reads closed after opening, the drawbar and taper clear outputs are switched off again, so that the drawbar does not open when the air returns. Without that sensor this is not noticed
 - The ATCi keepout is off while `M6`, `$TCADD`, `$TCRETURN`, `$TCMEASURE` and `$TCREMEASURE` run their macros, and on again when they end, also after an error or a reset. If the spindle is then inside the zone, disable the keepout with `M960 P0` to jog out
 - Spindle and coolant are always stopped before any tool change motion
 - The spindle cannot be started while the drawbar is open or no tool is detected

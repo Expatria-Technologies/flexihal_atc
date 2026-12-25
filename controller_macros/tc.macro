@@ -7,7 +7,7 @@
 ;   #4902 = incoming tool ID  (0 = T0, empty spindle)
 ;   #4903 = incoming pocket   (-1 if hand-loaded)
 ;   #4904 = 0 if called from a real Txx, 1 if called from M61
-;   #4905 = 1 to fire M61Q0 at end of P391 (called from $TCADD/$TCRETURN)
+;   #4905 = 1 to fire M61Q0 at end of P391
 ;   #4906 = carousel open/close mode for P390/P391
 ;   #4908 = 1 if P393 should skip M0 (combined hand→hand swap, P392 handles single pause)
 ;   #4909 = mist coolant was on before the change
@@ -57,6 +57,7 @@ G4P0
       o115 else                             ; return only
         #4906 = 0
       o115 endif
+      #4905 = 1                             ; T0 once it is returned: the fetch may fail
       G65 P391
     o110 else                               ; outgoing tool is hand-loaded
       o116 if [#4903 LT 1 AND #4902 NE 0]  ; incoming also hand-loaded — combined swap
@@ -65,6 +66,9 @@ G4P0
         #4908 = 0
       o116 endif
       G65 P393
+      o117 if [#4903 GE 1]                  ; removed: T0, the fetch may fail
+        M61 Q0
+      o117 endif
     o110 endif
   o100 endif
 

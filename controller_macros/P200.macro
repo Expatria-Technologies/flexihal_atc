@@ -52,6 +52,13 @@
 #4935 = 800.0         ; seek feed rate (mm/min) — fast first probe
 #4936 = 5.0           ; pulloff distance (mm) — retract between fast and slow probes
 
+; ── Tool length offset ────────────────────────────────────────────────────────
+; The controller remembers the tool over a restart, but not that its offset was
+; active. M6 does not activate it either, as the tool is already loaded.
+o100 if [#5400 NE 0]
+  G43 H#5400
+o100 endif
+
 ; ── Carousel homing ───────────────────────────────────────────────────────────
 ; Home the carousel
 ; G65 P7 performs the carousel homing cycle; P201 is picohal specific to check success.

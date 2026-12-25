@@ -195,6 +195,18 @@ status_code_t drawbar_open (sys_state_t state, char *args)
         if(atc.flags.air_seal_active)
             hal.port.digital_out(active_ports.air_seal, 0);
         atc_status.airseal_control = 0;
+
+        // Still closed: do not let it open later, when the air returns
+        if((atc_status.drawbar_status == 1) && (atc.flags.drawbar_status_active)) {
+            if(atc.flags.drawbar_control_active)
+                hal.port.digital_out(active_ports.drawbar_control, 0);
+            atc_status.drawbar_control = 0;
+
+            if(atc.flags.taper_clear_active)
+                hal.port.digital_out(active_ports.taper_clear, 0);
+            atc_status.taperclear_control = 0;
+        }
+
         grbl.enqueue_realtime_command(CMD_STOP);
 
         if((atc_status.drawbar_status == 1) && (atc.flags.drawbar_status_active))
