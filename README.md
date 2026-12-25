@@ -224,6 +224,7 @@ P<pocket> T<tool> [X<offset>] [Y<offset>] [Z<offset>] [D<diameter>] [; name]
 - The length offset is not active after a restart, although the tool is remembered, and `Tn M6` for the tool that is already loaded does nothing. `P200.macro` activates it, so run that as startup line (`$N0=G65P200`)
 - `tc.macro` sets the current tool to T0 as soon as the old one is put away, so a failed fetch does not leave the old number behind. If a change stops halfway, check which tool is in the spindle and correct it with `M61 Qn` before the next `M6`
 - If the drawbar status sensor still reads closed after opening, the drawbar and taper clear outputs are switched off again, so that the drawbar does not open when the air returns. Without that sensor this is not noticed
+- With the tool present sensor enabled, a macro that opens the drawbar with an empty spindle and closes it without a tool stops the machine: the tool was not picked up. Closing it after returning a tool, or by hand, does not
 - The ATCi keepout is off while `M6`, `$TCADD`, `$TCRETURN`, `$TCMEASURE` and `$TCREMEASURE` run their macros, and on again when they end, also after an error or a reset. If the spindle is then inside the zone, disable the keepout with `M960 P0` to jog out
 - Spindle and coolant are always stopped before any tool change motion
 - The spindle cannot be started while the drawbar is open or no tool is detected
