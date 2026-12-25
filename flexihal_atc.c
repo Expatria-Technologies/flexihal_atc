@@ -113,6 +113,7 @@ static on_settings_changed_ptr on_settings_changed;
 #endif
 
 static bool is_away = false;
+static bool fetching = false; // the drawbar was opened with an empty spindle
 
 static uint8_t n_in_ports;
 static uint8_t n_out_ports;
@@ -177,6 +178,10 @@ status_code_t drawbar_open (sys_state_t state, char *args)
             return Status_OK;
     }
 
+    // Opened to pick up a tool, or to release one? See drawbar_close()
+    read_atc_ports();
+    fetching = atc.flags.tool_present_active && (atc_status.drawbar_control || !atc_status.toolpresent_status);
+
     if(atc.flags.drawbar_control_active)
         hal.port.digital_out(active_ports.drawbar_control, 1);
     atc_status.drawbar_control = 1;
@@ -189,30 +194,25 @@ status_code_t drawbar_open (sys_state_t state, char *args)
 
     read_atc_ports();
 
-    if(   ((atc_status.drawbar_status == 1)     && (atc.flags.drawbar_status_active))
-       || ((atc_status.toolpresent_status == 0) && (atc.flags.tool_present_active))) {
+    // An empty spindle is normal here: a tool is fetched with it
+    if((atc_status.drawbar_status == 1) && (atc.flags.drawbar_status_active)) {
 
         if(atc.flags.air_seal_active)
             hal.port.digital_out(active_ports.air_seal, 0);
         atc_status.airseal_control = 0;
 
         // Still closed: do not let it open later, when the air returns
-        if((atc_status.drawbar_status == 1) && (atc.flags.drawbar_status_active)) {
-            if(atc.flags.drawbar_control_active)
-                hal.port.digital_out(active_ports.drawbar_control, 0);
-            atc_status.drawbar_control = 0;
+        if(atc.flags.drawbar_control_active)
+            hal.port.digital_out(active_ports.drawbar_control, 0);
+        atc_status.drawbar_control = 0;
 
-            if(atc.flags.taper_clear_active)
-                hal.port.digital_out(active_ports.taper_clear, 0);
-            atc_status.taperclear_control = 0;
-        }
+        if(atc.flags.taper_clear_active)
+            hal.port.digital_out(active_ports.taper_clear, 0);
+        atc_status.taperclear_control = 0;
 
         grbl.enqueue_realtime_command(CMD_STOP);
 
-        if((atc_status.drawbar_status == 1) && (atc.flags.drawbar_status_active))
-            report_message("ATC Malfunction opening drawbar: drawbar sensor still reads closed", Message_Warning);
-        if((atc_status.toolpresent_status == 0) && (atc.flags.tool_present_active))
-            report_message("ATC Malfunction opening drawbar: tool present sensor reads no tool", Message_Warning);
+        report_message("ATC Malfunction opening drawbar: drawbar sensor still reads closed", Message_Warning);
     }
 
     return Status_OK;
@@ -260,8 +260,14 @@ status_code_t drawbar_close (sys_state_t state, char *args)
 
     read_atc_ports();
 
-    if(   ((atc_status.drawbar_status == 0)     && (atc.flags.drawbar_status_active))
-       || ((atc_status.toolpresent_status == 0) && (atc.flags.tool_present_active))) {
+    // No tool is only a fault when a macro just tried to fetch one. The spindle
+    // is empty after returning a tool, and the operator can close it without one
+    // by hand. The spindle does not start without a tool in any case.
+    bool no_tool = fetching && atc.flags.tool_present_active && atc_status.toolpresent_status == 0 &&
+                    hal.stream.file != NULL && state_get() == STATE_IDLE;
+    fetching = false;
+
+    if(((atc_status.drawbar_status == 0) && (atc.flags.drawbar_status_active)) || no_tool) {
 
         if(atc.flags.air_seal_active)
             hal.port.digital_out(active_ports.air_seal, 0);
@@ -270,7 +276,7 @@ status_code_t drawbar_close (sys_state_t state, char *args)
 
         if((atc_status.drawbar_status == 0) && (atc.flags.drawbar_status_active))
             report_message("ATC Malfunction closing drawbar: drawbar sensor still reads open", Message_Warning);
-        if((atc_status.toolpresent_status == 0) && (atc.flags.tool_present_active))
+        if(no_tool)
             report_message("ATC Malfunction closing drawbar: tool present sensor reads no tool", Message_Warning);
     }
 
