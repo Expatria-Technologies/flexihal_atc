@@ -17,6 +17,12 @@
 ;
 ; Unload sequence:  P1 → P2 → P3 [open drawbar] → P4 [close drawbar]
 
+; ── Not from inside the carousel: raising Z would pull the tool against its fork ─
+; tc.macro checks this too, $TCADD and $TCRETURN run this macro directly
+o90 if [[[#<_abs_x> - #4920] * [#4926 - #4920]] GT ABS[#4926 - #4920] AND #<_abs_z> LT [#4931 - 1]]
+  (abort, ATC: the spindle is in the carousel -- send M960 P0, jog out in X, raise Z, then run G65 P200)
+o90 endif
+
 ; ── Open carousel ────────────────────────────────────────────────────────────
 G65 P201
 G65 P7 S3 F16 R1 A99
