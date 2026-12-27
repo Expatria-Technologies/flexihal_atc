@@ -29,6 +29,14 @@ o10 if [#4904 EQ 1]
   (print, ATC: tc.macro called for M61 -- skipping)
 o10 else
 
+; Tn M6 again after a failed fetch: grblHAL does not select the same tool twice, so
+; #4900 is still the incoming tool that Step 2 put there. The spindle is empty (T0),
+; and returning that tool would run the spindle into its pocket, which is occupied.
+o12 if [#5400 EQ 0]
+  #4900 = 0
+  #4901 = -1
+o12 endif
+
 ; stop spindle and coolant: grblHAL runs this macro instead of the plugin's own
 ; tool change, which would do it. The coolant is turned on again at the end, the
 ; spindle is not: the program needs its own M3 after M6 (as in LinuxCNC)

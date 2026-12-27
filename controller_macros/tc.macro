@@ -22,6 +22,7 @@
 ;
 ; Prerequisites:
 ;   - Machine homed
+;   - P200 run at startup
 ;
 ; Note: macros.c fires tc.macro on M61 as well as M6. The o10 guard detects
 ; this case (#4902 EQ #4900 means parameters were not updated by onToolSelect)
@@ -33,6 +34,23 @@
 o10 if [#4904 EQ 1]
   (print, ATC: tc.macro called for M61 -- skipping)
 o10 else
+
+; Not homed, or P200 has not run: grblHAL skips the startup lines after $X. The
+; positions are wrong or all 0 then, so stop before anything moves.
+o14 if [#<_homed_state> EQ 0]
+  (abort, ATC: machine must be homed before a tool change)
+o14 endif
+o16 if [#4932 LE 0]
+  (abort, ATC: no carousel positions -- run G65 P200, and set $N0=G65P200 to run it at startup)
+o16 endif
+
+; Tn M6 again after a failed fetch: grblHAL does not select the same tool twice, so
+; #4900 is still the incoming tool that Step 2 put there. The spindle is empty (T0),
+; and returning that tool would run the spindle into its pocket, which is occupied.
+o12 if [#5400 EQ 0]
+  #4900 = 0
+  #4901 = -1
+o12 endif
 
 ; stop spindle and coolant: grblHAL runs this macro instead of the plugin's own
 ; tool change, which would do it. The coolant is turned on again at the end, the
