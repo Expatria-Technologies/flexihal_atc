@@ -1076,6 +1076,15 @@ static void atc_reset (void)
 #endif
 }
 
+// The core installs its own grbl.on_probe_toolsetter handler (toolsetter auto select, $ setting)
+// only if no driver or plugin has claimed the event, and it does so after the plugins are initialized.
+// Hooking from a startup task lets the core install its handler first so that it is kept in the chain.
+static void hook_probe_toolsetter (void *data)
+{
+    on_probe_fixture = grbl.on_probe_toolsetter;
+    grbl.on_probe_toolsetter = probe_fixture;
+}
+
 void atc_init (void)
 {
     protocol_enqueue_foreground_task(report_info, "FlexiHAL ATC plugin trying to initialize!");
@@ -1115,8 +1124,8 @@ void atc_init (void)
     on_probe_configure = hal.probe.configure;
     hal.probe.configure = probeConfigure;
 
-    on_probe_fixture = grbl.on_probe_toolsetter;
-    grbl.on_probe_toolsetter = probe_fixture;
+    // grbl.on_probe_toolsetter is hooked from a startup task, see hook_probe_toolsetter().
+    task_run_on_startup(hook_probe_toolsetter, NULL);
 
     driver_reset = hal.driver_reset;
     hal.driver_reset = atc_reset;
