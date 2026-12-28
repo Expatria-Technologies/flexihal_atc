@@ -23,6 +23,7 @@
 ; Prerequisites:
 ;   - Machine homed
 ;   - P200 run at startup
+;   - Spindle outside the ATCi keepout zone ($684 to $687). Home must be outside it too
 ;
 ; Note: macros.c fires tc.macro on M61 as well as M6. The o10 guard detects
 ; this case (#4902 EQ #4900 means parameters were not updated by onToolSelect)
@@ -44,8 +45,14 @@ o16 if [#4932 LE 0]
   (abort, ATC: no carousel positions -- run G65 P200, and set $N0=G65P200 to run it at startup)
 o16 endif
 ; Still in the carousel after a fault: the first move would raise Z, and pull the
-; tool against its fork
-o18 if [[[#<_abs_x> - #4920] * [#4926 - #4920]] GT ABS[#4926 - #4920] AND #<_abs_z> LT [#4931 - 1]]
+; tool against its fork. P200 has the same check
+#<mm> = [1 + 24.4 * #<_imperial>]             ; positions are in inches in G20
+; how far inside the zone: twice the distance to the nearest limit, negative outside.
+; In X only 1 mm or more counts, as the keepout itself lets the spindle go to 0.5 mm.
+; In Y the limits count too, as the zone covers the travel and may end where it does
+#<atci_x> = [ABS[PRM[686] - PRM[684]] - ABS[2 * #<_abs_x> * #<mm> - PRM[684] - PRM[686]]]
+#<atci_y> = [ABS[PRM[687] - PRM[685]] - ABS[2 * #<_abs_y> * #<mm> - PRM[685] - PRM[687]]]
+o18 if [PRM[683,0] EQ 1 AND #<atci_x> GE 2 AND #<atci_y> GT -1]
   (abort, ATC: the spindle is in the carousel -- send $X and M960 P0, jog out in X, raise Z, then run G65 P200)
 o18 endif
 
