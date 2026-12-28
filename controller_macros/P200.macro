@@ -62,8 +62,13 @@ o100 endif
 ; ── Carousel homing ───────────────────────────────────────────────────────────
 ; Not with the spindle in the carousel: the plugin stops grblHAL after a drawbar or
 ; tool sensor fault, and the startup line then runs this macro with the spindle still
-; in the pocket. In the carousel is more than 1 mm from P1 towards P3, and below P4.
-o110 if [[[#<_abs_x> - #4920] * [#4926 - #4920]] GT ABS[#4926 - #4920] AND #<_abs_z> LT [#4931 - 1]]
+; in the pocket. In the carousel is inside the ATCi keepout zone ($684 to $687), and
+; more than 5 mm below P4: with Z up, as after homing, the carousel can move. Without
+; the ATCi plugin ($683) or its zone the carousel is always homed.
+#<mm> = [1 + 24.4 * #<_imperial>]             ; positions are in inches in G20
+#<atci_x> = [[#<_abs_x> * #<mm> - PRM[684]] * [#<_abs_x> * #<mm> - PRM[686]]] ; not above 0 between the limits
+#<atci_y> = [[#<_abs_y> * #<mm> - PRM[685]] * [#<_abs_y> * #<mm> - PRM[687]]]
+o110 if [PRM[683,0] EQ 1 AND #<atci_x> LE 0 AND #<atci_y> LE 0 AND [#<_abs_z> * #<mm>] LT [#4931 - 5]]
   M960 P0                                   ; ATCi off, to jog out
   (print, ATC: spindle is in the carousel, which is not homed -- jog out in X first, raise Z, then run G65 P200)
 o110 else

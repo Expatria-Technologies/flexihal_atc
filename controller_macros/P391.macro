@@ -18,8 +18,11 @@
 ; Unload sequence:  P1 → P2 → P3 [open drawbar] → P4 [close drawbar]
 
 ; ── Not from inside the carousel: raising Z would pull the tool against its fork ─
-; tc.macro checks this too, $TCADD and $TCRETURN run this macro directly
-o90 if [[[#<_abs_x> - #4920] * [#4926 - #4920]] GT ABS[#4926 - #4920] AND #<_abs_z> LT [#4931 - 1]]
+; P200 and tc.macro have the same check, $TCADD and $TCRETURN run this macro directly
+#<mm> = [1 + 24.4 * #<_imperial>]             ; positions are in inches in G20
+#<atci_x> = [[#<_abs_x> * #<mm> - PRM[684]] * [#<_abs_x> * #<mm> - PRM[686]]] ; not above 0 between the limits
+#<atci_y> = [[#<_abs_y> * #<mm> - PRM[685]] * [#<_abs_y> * #<mm> - PRM[687]]]
+o90 if [PRM[683,0] EQ 1 AND #<atci_x> LE 0 AND #<atci_y> LE 0 AND [#<_abs_z> * #<mm>] LT [#4931 - 5]]
   (abort, ATC: the spindle is in the carousel -- send $X and M960 P0, jog out in X, raise Z, then run G65 P200)
 o90 endif
 
