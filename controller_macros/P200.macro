@@ -60,15 +60,23 @@ o100 if [#5400 NE 0]
 o100 endif
 
 ; ── Carousel homing ───────────────────────────────────────────────────────────
-; Home the carousel
-; G65 P7 performs the carousel homing cycle; P201 is picohal specific to check success.
-G65 P7 S3 F16 R1 A1
-g4p1
-G65 P201
-G4P0
+; Not with the spindle in the carousel: the plugin stops grblHAL after a drawbar or
+; tool sensor fault, and the startup line then runs this macro with the spindle still
+; in the pocket. In the carousel is more than 1 mm from P1 towards P3, and below P4.
+o110 if [[[#<_abs_x> - #4920] * [#4926 - #4920]] GT ABS[#4926 - #4920] AND #<_abs_z> LT [#4931 - 1]]
+  M960 P0                                   ; ATCi off, to jog out
+  (print, ATC: spindle is in the carousel, which is not homed -- jog out in X first, raise Z, then run G65 P200)
+o110 else
+  ; Home the carousel
+  ; G65 P7 performs the carousel homing cycle; P201 is picohal specific to check success.
+  G65 P7 S3 F16 R1 A1
+  g4p1
+  G65 P201
+  G4P0
 
-;enable atci
-M960 P1
+  ;enable atci
+  M960 P1
+o110 endif
 
 (print, FlexiATC init complete)
 

@@ -43,6 +43,11 @@ o14 endif
 o16 if [#4932 LE 0]
   (abort, ATC: no carousel positions -- run G65 P200, and set $N0=G65P200 to run it at startup)
 o16 endif
+; Still in the carousel after a fault: the first move would raise Z, and pull the
+; tool against its fork
+o18 if [[[#<_abs_x> - #4920] * [#4926 - #4920]] GT ABS[#4926 - #4920] AND #<_abs_z> LT [#4931 - 1]]
+  (abort, ATC: the spindle is in the carousel -- send $X and M960 P0, jog out in X, raise Z, then run G65 P200)
+o18 endif
 
 ; Tn M6 again after a failed fetch: grblHAL does not select the same tool twice, so
 ; #4900 is still the incoming tool that Step 2 put there. The spindle is empty (T0),
