@@ -20,9 +20,12 @@
 ; ── Not from inside the carousel: raising Z would pull the tool against its fork ─
 ; P200 and tc.macro have the same check, $TCADD and $TCRETURN run this macro directly
 #<mm> = [1 + 24.4 * #<_imperial>]             ; positions are in inches in G20
-#<atci_x> = [[#<_abs_x> * #<mm> - PRM[684]] * [#<_abs_x> * #<mm> - PRM[686]]] ; not above 0 between the limits
-#<atci_y> = [[#<_abs_y> * #<mm> - PRM[685]] * [#<_abs_y> * #<mm> - PRM[687]]]
-o90 if [PRM[683,0] EQ 1 AND #<atci_x> LE 0 AND #<atci_y> LE 0]
+; how far inside the zone: twice the distance to the nearest limit, negative outside.
+; In X only 1 mm or more counts, as the keepout itself lets the spindle go to 0.5 mm.
+; In Y the limits count too, as the zone covers the travel and may end where it does
+#<atci_x> = [ABS[PRM[686] - PRM[684]] - ABS[2 * #<_abs_x> * #<mm> - PRM[684] - PRM[686]]]
+#<atci_y> = [ABS[PRM[687] - PRM[685]] - ABS[2 * #<_abs_y> * #<mm> - PRM[685] - PRM[687]]]
+o90 if [PRM[683,0] EQ 1 AND #<atci_x> GE 2 AND #<atci_y> GT -1]
   (abort, ATC: the spindle is in the carousel -- send $X and M960 P0, jog out in X, raise Z, then run G65 P200)
 o90 endif
 

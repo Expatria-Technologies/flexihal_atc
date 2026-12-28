@@ -5,7 +5,7 @@
 ;   $N0=G65P200
 ;
 ; The ATCi keepout zone ($683 to $687) has to cover the carousel over the whole travel
-; of Y, and the home position has to be outside it.
+; of Y, and the home position and P1 have to be outside it, or on its edge.
 ;
 ; This ensures geometry parameters are loaded automatically on every boot.
 ; To set the startup line, send the above command from MDI or a terminal.
@@ -70,9 +70,12 @@ o100 endif
 ; It is always homed without the ATCi plugin ($683), and before the machine is homed:
 ; the position is not known then.
 #<mm> = [1 + 24.4 * #<_imperial>]             ; positions are in inches in G20
-#<atci_x> = [[#<_abs_x> * #<mm> - PRM[684]] * [#<_abs_x> * #<mm> - PRM[686]]] ; not above 0 between the limits
-#<atci_y> = [[#<_abs_y> * #<mm> - PRM[685]] * [#<_abs_y> * #<mm> - PRM[687]]]
-o110 if [#<_homed_state> EQ 1 AND PRM[683,0] EQ 1 AND #<atci_x> LE 0 AND #<atci_y> LE 0]
+; how far inside the zone: twice the distance to the nearest limit, negative outside.
+; In X only 1 mm or more counts, as the keepout itself lets the spindle go to 0.5 mm.
+; In Y the limits count too, as the zone covers the travel and may end where it does
+#<atci_x> = [ABS[PRM[686] - PRM[684]] - ABS[2 * #<_abs_x> * #<mm> - PRM[684] - PRM[686]]]
+#<atci_y> = [ABS[PRM[687] - PRM[685]] - ABS[2 * #<_abs_y> * #<mm> - PRM[685] - PRM[687]]]
+o110 if [#<_homed_state> EQ 1 AND PRM[683,0] EQ 1 AND #<atci_x> GE 2 AND #<atci_y> GT -1]
   M960 P0                                   ; ATCi off, to jog out
   (print, ATC: spindle is in the carousel, which is not homed -- jog out in X first, raise Z, then run G65 P200)
 o110 else
