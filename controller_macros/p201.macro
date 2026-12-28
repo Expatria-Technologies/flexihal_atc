@@ -1,4 +1,17 @@
-; This reads idle status coil from the PicoHAL with a 30 second timeout.  It then checks the alarm register.  Use after executing moves to ensure they completed successfully.
+; This reads idle status coil from the PicoHAL with a 30 second timeout.  The alarm coil is checked at every poll.  Use after executing moves to ensure they completed successfully.
+; --- Wait up to 0.5 seconds for the device to read busy ---
+; Just after a command it can still read idle, and it ignores a command that is sent while it is busy.
+; It does not read busy at all if it had nothing to move, so this is not an error.
+#<busy_polls> = 0
+o150 do
+    G65 P7 S3 F1 R1 X1
+    o160 if [#<_value_returned> GT 0 AND #<_value> EQ 0]
+        o150 break
+    o160 endif
+    G4 P0.05
+    #<busy_polls> = [#<busy_polls> + 1]
+o150 while [#<busy_polls> LT 10]
+
 ; --- Read coil 1 from device address 3, wait up to 30 seconds ---
 ; FC1 = read coils. S=device address, F=function code, R=register base address, X=count
 ; Coil 1 = register address 0 (zero-indexed), reading 1 coil
@@ -10,6 +23,13 @@
 ;(print, P201: Starting idle coil poll - max_iterations=#<max_iterations>)
 
 o100 do
+    ; Coil 0 is the alarm. The device does not read idle in alarm, so check this first
+    G65 P7 S3 F1 R0 X1
+    #<reg0> = #<_value>
+    o130 if [#<_value_returned> GT 0 AND #<reg0> EQ 1]
+        (ABORT, P201: carousel alarm - coil 0 is 1 on device 3)
+    o130 endif
+
     ;(print, P201: Poll attempt #<timeout_count> - calling G65 P7 S3 F1 R0 X1)
     G65 P7 S3 F1 R1 X1        ; Read 1 coil from device 3, address 0 (coil 1)
     ;(print, P201: FC1 response - _value_returned=#<_value_returned> _value=#<_value>)
@@ -37,20 +57,7 @@ o100 while [1]                 ; loop forever (exit via break)
 ;(print, P201: Coil poll complete - timeout_count=#<timeout_count> coil1=#<coil1> timed_out=#<timed_out>)
 
 o140 if [#<timed_out> EQ 1]
-    (ABORT, P201: Skipping alarm check due to timeout - system state unknown)
+    (ABORT, P201: device 3 did not read idle - system state unknown)
 o140 endif
-
-; --- Read register address 0 from device 3 and alarm if value is 1 ---
-; FC3 = read holding registers. Adjust to FC4 if input registers.
-
-;(print, P201: Checking alarm register - calling G65 P7 S3 F3 R0 X1)
-G65 P7 S3 F1 R0 X1            ; Read 1 coil from device 3, address 0
-;(print, P201: FC3 response - _value_returned=#<_value_returned> _value=#<_value>)
-#<reg0> = #<_value>
-;(print, P201: reg0=#<reg0>)
-
-o130 if [#<_value_returned> GT 0 AND #<reg0> EQ 1]
-    (ABORT, Alarm condition: register 0 = 1 on device 3)
-o130 endif
 
 (print, P201: Alarm check complete - reg0=#<reg0> no alarm raised)
