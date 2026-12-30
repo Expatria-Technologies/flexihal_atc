@@ -126,6 +126,19 @@ extern void atci_set_keepout_enabled(bool enabled);
 
 static void read_atc_ports(void);
 
+// A port that could not be claimed is IOPORT_UNASSIGNED: outputs are left alone and inputs read
+// as inactive, so an enabled sensor without a port blocks the spindle.
+static inline void set_output (uint8_t port, bool on)
+{
+    if(port != IOPORT_UNASSIGNED)
+        ioport_digital_out(port, on);
+}
+
+static inline bool get_input (uint8_t port)
+{
+    return port != IOPORT_UNASSIGNED && ioport_wait_on_input(Port_Digital, port, WaitMode_Immediate, 0.0f) == 1;
+}
+
 static const setting_group_detail_t atc_groups[] = {
     { Group_Root, Group_UserSettings, "FlexiHAL ATC" }
 };
@@ -183,11 +196,11 @@ status_code_t drawbar_open (sys_state_t state, char *args)
     fetching = atc.flags.tool_present_active && (atc_status.drawbar_control || !atc_status.toolpresent_status);
 
     if(atc.flags.drawbar_control_active)
-        ioport_digital_out(active_ports.drawbar_control, 1);
+        set_output(active_ports.drawbar_control, 1);
     atc_status.drawbar_control = 1;
 
     if(atc.flags.taper_clear_active)
-        ioport_digital_out(active_ports.taper_clear, 1);
+        set_output(active_ports.taper_clear, 1);
     atc_status.taperclear_control = 1;
 
     hal.delay_ms(atc.drawbar_delay, NULL);
@@ -198,16 +211,16 @@ status_code_t drawbar_open (sys_state_t state, char *args)
     if((atc_status.drawbar_status == 1) && (atc.flags.drawbar_status_active)) {
 
         if(atc.flags.air_seal_active)
-            ioport_digital_out(active_ports.air_seal, 0);
+            set_output(active_ports.air_seal, 0);
         atc_status.airseal_control = 0;
 
         // Still closed: do not let it open later, when the air returns
         if(atc.flags.drawbar_control_active)
-            ioport_digital_out(active_ports.drawbar_control, 0);
+            set_output(active_ports.drawbar_control, 0);
         atc_status.drawbar_control = 0;
 
         if(atc.flags.taper_clear_active)
-            ioport_digital_out(active_ports.taper_clear, 0);
+            set_output(active_ports.taper_clear, 0);
         atc_status.taperclear_control = 0;
 
         grbl.enqueue_realtime_command(CMD_STOP);
@@ -249,11 +262,11 @@ status_code_t drawbar_close (sys_state_t state, char *args)
     report_message("ATC plugin: Drawbar Close", Message_Info);
 
     if(atc.flags.drawbar_control_active)
-        ioport_digital_out(active_ports.drawbar_control, 0);
+        set_output(active_ports.drawbar_control, 0);
     atc_status.drawbar_control = 0;
 
     if(atc.flags.taper_clear_active)
-        ioport_digital_out(active_ports.taper_clear, 0);
+        set_output(active_ports.taper_clear, 0);
     atc_status.taperclear_control = 0;
 
     hal.delay_ms(atc.drawbar_delay, NULL);
@@ -270,7 +283,7 @@ status_code_t drawbar_close (sys_state_t state, char *args)
     if(((atc_status.drawbar_status == 0) && (atc.flags.drawbar_status_active)) || no_tool) {
 
         if(atc.flags.air_seal_active)
-            ioport_digital_out(active_ports.air_seal, 0);
+            set_output(active_ports.air_seal, 0);
         atc_status.airseal_control = 0;
         grbl.enqueue_realtime_command(CMD_STOP);
 
@@ -783,21 +796,16 @@ static void atc_poll (void *data)
 
 static void read_atc_ports (void)
 {
-    uint8_t val;
-
     if(atc.flags.drawbar_status_active) {
-        val = ioport_wait_on_input(Port_Digital, active_ports.drawbar_status, WaitMode_Immediate, 0.0f);
-        atc_status.drawbar_status = (val == 1);
+        atc_status.drawbar_status = get_input(active_ports.drawbar_status);
     }
 
     if(atc.flags.tool_present_active) {
-        val = ioport_wait_on_input(Port_Digital, active_ports.tool_present, WaitMode_Immediate, 0.0f);
-        atc_status.toolpresent_status = (val == 1);
+        atc_status.toolpresent_status = get_input(active_ports.tool_present);
     }
 
     if(atc.flags.user_input_active) {
-        val = ioport_wait_on_input(Port_Digital, active_ports.userinput, WaitMode_Immediate, 0.0f);
-        atc_status.userinput_status = (val == 1);
+        atc_status.userinput_status = get_input(active_ports.userinput);
     }
 }
 
@@ -815,7 +823,7 @@ static void onSpindleSetState (spindle_ptrs_t *spindle, spindle_state_t state, f
         atc_status.airseal_control = 0;
 
     if(atc.flags.air_seal_active)
-        ioport_digital_out(active_ports.air_seal, atc_status.airseal_control);
+        set_output(active_ports.air_seal, atc_status.airseal_control);
 
     if(state.value != 0) {
         if(   ((atc_status.drawbar_status == 0)     && (atc.flags.drawbar_status_active))
@@ -824,7 +832,8 @@ static void onSpindleSetState (spindle_ptrs_t *spindle, spindle_state_t state, f
 
             state.value = 0;
             atc_status.airseal_control = 0;
-            ioport_digital_out(active_ports.air_seal, 0);
+            if(atc.flags.air_seal_active)
+                set_output(active_ports.air_seal, 0);
             grbl.enqueue_realtime_command(CMD_STOP);
 
             if((atc_status.drawbar_status == 0) && (atc.flags.drawbar_status_active))
@@ -858,9 +867,9 @@ static bool probe_fixture (tool_data_t *tool, coord_data_t *position, bool at_g5
         is_away = false;
         //if(atc.flags.tlo_clear_active && !is_away) {
         if(atc.flags.tlo_clear_active && !is_away) {
-            ioport_digital_out(active_ports.tlo_clear, 1);
+            set_output(active_ports.tlo_clear, 1);
             hal.delay_ms(atc.drawbar_delay, NULL);
-            ioport_digital_out(active_ports.tlo_clear, 0);
+            set_output(active_ports.tlo_clear, 0);
         }
     }
 
