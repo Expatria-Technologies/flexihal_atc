@@ -322,6 +322,7 @@ static struct {
 
 static on_macro_execute_ptr on_macro_execute = NULL;
 static on_tool_selected_ptr on_tool_selected = NULL;
+static user_mcode_check_ptr user_mcode_check = NULL;
 
 static void keepout_restore (void)
 {
@@ -381,6 +382,23 @@ static void onToolSelected (tool_data_t *tool)
         keepout.caller = hal.stream.file;
         keepout.state = Keepout_MacroRunning;
     }
+}
+
+// After a macro failed the keepout is still to be turned on. Do it before a M960 that the user sends
+// next: atc_poll() would do it up to 100 ms later, and undo a M960 P0 to jog out of the carousel.
+static user_mcode_type_t onUserMCodeCheck (user_mcode_t mcode)
+{
+    if(mcode == 960)
+        keepout_restore(); // does nothing for the M960 in our macros
+
+    return user_mcode_check ? user_mcode_check(mcode) : UserMCode_Unsupported;
+}
+
+// The ATCi plugin does not pass M960 on, and hooks this when the settings are loaded, after atc_init().
+static void hook_user_mcode (void *data)
+{
+    user_mcode_check = grbl.user_mcode.check;
+    grbl.user_mcode.check = onUserMCodeCheck;
 }
 
 // Run a macro with the keepout off.
@@ -1125,6 +1143,8 @@ void atc_init (void)
 
     on_tool_selected = grbl.on_tool_selected;
     grbl.on_tool_selected = onToolSelected;
+
+    task_run_on_startup(hook_user_mcode, NULL);
 #endif
 
     on_spindle_select = grbl.on_spindle_select;
