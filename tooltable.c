@@ -482,14 +482,8 @@ static tool_table_entry_t *getTool (tool_id_t tool_id)
         return &cache_result[slot];
     }
 
-    if(!fs_available) {
-        cache_result[slot] = (tool_table_entry_t){0};
-        cache_result[slot].data   = &pocket0.tool;
-        cache_result[slot].pocket = pocket0.pocket_id;
-        cache_result[slot].name   = pocket0.name;
-        return &cache_result[slot];
-    }   
-
+    // Not in the table, or no filesystem mounted: a tool with this number and zero offsets.
+    // The number must be kept, the core skips an M6 to a tool with the same number as the current one.
     cache_unknown[slot] = (tool_data_t){0};
     cache_unknown[slot].tool_id = tool_id;
     cache_result[slot].data   = &cache_unknown[slot];
@@ -1229,8 +1223,9 @@ void tooltable_init (void)
     grbl.on_report_options = onReportOptions;
 
     // Initialise pocket0 as a safe zeroed fallback — tool_id=0, all offsets=0.
-    // This mirrors the TOOLTABLE_ENABLE==1 pattern so getTool/getToolByIdx
-    // always return valid data even before the VFS mounts or if the table is empty.
+    // This mirrors the TOOLTABLE_ENABLE==1 pattern so getToolByIdx always returns
+    // valid data even before the VFS mounts or if the table is empty. getTool returns
+    // a zeroed tool with the requested number instead.
     memset(&pocket0, 0, sizeof(tool_pocket_t));
     pocket0.tool.tool_id = 0;
     pocket0.pocket_id    = -1;
